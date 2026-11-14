@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csdmorph"
+version = "0.1.0"
+description = "Morphing entre conjuntos de dados via decomposição seno-cosseno (CSD) e geodésicas de Grassmann"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "Matheus Duque Crespo da Costa" },
+  { name = "Matheus Silva Hack" },
+]
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "matplotlib>=3.7",
+  "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "jupyter"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
