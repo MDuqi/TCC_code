@@ -19,6 +19,7 @@ data/*
 !data/.gitkeep
 outputs/*
 !outputs/.gitkeep
+docs/*
 
 # Editores / SO
 .vscode/
