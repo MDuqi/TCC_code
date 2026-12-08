@@ -14,22 +14,20 @@ Parte do TCC de Matheus Duque Crespo da Costa e Matheus Silva Hack (DCC/UFRJ).
 TCC_code/
 ├── pyproject.toml        # dependências e configuração do pacote
 ├── src/csdmorph/         # código do pacote
-│   ├── data.py           # carregar dados (MNIST), montar X e Y
-│   ├── subspaces.py      # bases ortonormais (QR / PCA), projeções
-│   ├── csd.py            # ângulos e vetores principais (A, B, A⊥, θ)
-│   ├── geodesic.py       # ponto da geodésica A(t), distância de Grassmann
-│   ├── model.py          # decomposição μ + C·Aᵀ + R, correspondência
-│   ├── schedules.py      # relógios tᵢ(t)
-│   ├── metrics.py        # métricas de comparação
-│   └── render.py         # GIFs e figuras
+│   ├── data.py           # dados → matriz d×m (uma amostra por coluna); leitura de imagens
+│   ├── subspaces.py      # QR fino e complemento ortogonal
+│   ├── csd.py            # decomposição seno-cosseno: U, V, D, θ
+│   ├── rotation.py       # rotação completa W e parcial W(t)
+│   ├── morphing.py       # aplicação direta e quadros do morphing
+│   └── render.py         # grids, PNG e GIF
 ├── tests/                # testes (pytest)
-├── scripts/              # scripts de experimento
+├── scripts/run_morph.py  # morphing ponta a ponta (CLI)
 ├── notebooks/            # exploração
 ├── data/                 # datasets (não versionado)
 └── outputs/              # GIFs e figuras gerados (não versionado)
 ```
 
-Os módulos acima são o plano; serão implementados gradualmente.
+A especificação completa está em `docs/CONTEXTO_PROJETO.md`.
 
 ## Instalação
 
@@ -45,16 +43,24 @@ pip install -e ".[dev]"
 pytest
 ```
 
+## Uso
+
+```bash
+python scripts/run_morph.py 0 7 --data-root "<caminho>/MNIST/trainingSet/trainingSet"
+```
+
+Imprime os ângulos θ e as verificações, e salva `outputs/morph_0-7.gif` e `outputs/morph_0-7_frames.png`.
+
 ## Roteiro
 
-- [ ] `data.py` — carregar MNIST e desenhar grids
-- [ ] `subspaces.py` — bases e projeções
-- [ ] `csd.py` — ângulos e vetores principais
-- [ ] `geodesic.py` — geodésica de Grassmann
-- [ ] `model.py` — modelo completo dos dois conjuntos
-- [ ] `schedules.py` — esquemas de relógio (geodésica, mesma velocidade, sequenciais, janelas)
-- [ ] `metrics.py` — comprimento, suavidade, variância, distância à geodésica
-- [ ] `render.py` — GIFs e figuras
+- [x] `data.py` — dados em matriz d×m, leitura de imagens
+- [x] `subspaces.py` — QR fino e complemento ortogonal determinístico
+- [x] `csd.py` — decomposição seno-cosseno
+- [x] `rotation.py` — rotação completa W e parcial W(t)
+- [x] `morphing.py` — aplicação direta e morphing gradual
+- [x] `render.py` — grids, PNG e GIF
+- [x] `scripts/run_morph.py` — ponta a ponta
+- [ ] Futuro: centralização e PCA (k < m), correspondência ótima (húngaro), relógios por plano (`schedules.py`), métricas (`metrics.py`)
 
 ## Referências
 
