@@ -43,3 +43,10 @@ def test_save_gif(tmp_path, images):
     gif = Image.open(tmp_path / "sub" / "m.gif")
     assert gif.is_animated
     assert gif.size == (9 * 2, 4 * 2)
+
+
+def test_save_gif_ping_pong(tmp_path, images):
+    X = images_to_matrix(images)
+    frames = np.stack([X, 1 - X, 0.5 * X])
+    save_gif(frames, (2, 3), tmp_path / "p.gif", hold=0)
+    assert Image.open(tmp_path / "p.gif").n_frames == 4  # A, B, C, B → volta para A
