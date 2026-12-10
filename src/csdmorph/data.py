@@ -3,10 +3,14 @@
 Junto com render.py, é o único módulo que sabe que os dados podem ser imagens.
 """
 
+import warnings
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+# Acima disso o custo (QR, SVD e W(t) em matrizes d×d, ~d³) fica alto.
+_LARGE_D = 512
 
 
 def as_data_matrix(samples: np.ndarray) -> np.ndarray:
@@ -38,3 +42,47 @@ def load_image_folder(folder, max_images=100, pattern="*.jpg") -> tuple[np.ndarr
     if any(img.shape != shape for img in images):
         raise ValueError(f"Imagens com tamanhos diferentes em {folder}")
     return images_to_matrix(np.stack(images)), shape
+
+
+# --- Modo imagem única: duas imagens soltas, cada uma vira uma matriz d×d ---
+
+
+def load_image(path) -> np.ndarray:
+    """Lê uma imagem (qualquer formato do Pillow), converte para tons de cinza e escala para [0, 1]. Devolve (h, w)."""
+    with Image.open(path) as img:
+        return np.asarray(img.convert("L"), dtype=np.float64) / 255.0
+
+
+def center_crop(img: np.ndarray, d: int) -> np.ndarray:
+    """Recorte central d×d, com offsets (h−d)//2 e (w−d)//2."""
+    h, w = img.shape
+    if d > min(h, w):
+        raise ValueError(f"Recorte {d}×{d} maior que a imagem {h}×{w}")
+    top, left = (h - d) // 2, (w - d) // 2
+    return img[top : top + d, left : left + d]
+
+
+def load_image_pair(src, tgt, max_size: int | None = None) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Carrega origem e destino no mesmo formato d×d (a imagem é a própria matriz).
+
+    1. d = min(h_src, w_src, h_tgt, w_tgt);
+    2. recorte central das duas para d×d;
+    3. se max_size for dado e d > max_size, redimensiona as duas para max_size×max_size (LANCZOS).
+    """
+    X, Y = load_image(src), load_image(tgt)
+    info = {"src_shape": X.shape, "tgt_shape": Y.shape}
+    d = min(*X.shape, *Y.shape)
+    X, Y = center_crop(X, d), center_crop(Y, d)
+
+    resized = max_size is not None and d > max_size
+    if resized:
+        d = max_size
+        # LANCZOS pode passar um pouco de [0, 1]; o clip mantém a convenção de pixels.
+        X, Y = (
+            np.clip(np.asarray(Image.fromarray(img.astype(np.float32)).resize((d, d), Image.LANCZOS), dtype=np.float64), 0, 1)
+            for img in (X, Y)
+        )
+    if d > _LARGE_D:
+        warnings.warn(f"d = {d} > {_LARGE_D}: o custo cresce com d³; considere --max-size.")
+    info.update(d=d, resized=resized)
+    return X, Y, info

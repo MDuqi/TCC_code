@@ -30,12 +30,15 @@ class CSDResult:
 
 
 def csd(Q: np.ndarray, k: int) -> CSDResult:
-    """SVDs completas de Q11 e Q22, monta U, V, D = Uᵀ Q V e θ = arccos(clip(σ(Q11)))."""
+    """SVDs completas de Q11 e Q22, monta U, V, D = Uᵀ Q V e θ = arctan2(‖D21[:, i]‖, σᵢ(Q11))."""
     U1, c, V1t = np.linalg.svd(Q[:k, :k])
     U2, _, V2t = np.linalg.svd(Q[k:, k:])
     V1, V2 = V1t.T, V2t.T  # numpy devolve Vᵀ; o Julia devolvia V
     U = block_diag(U1, U2)
     V = block_diag(V1, V2)
     D = U.T @ Q @ V
-    theta = np.arccos(np.clip(c, -1.0, 1.0))  # c decrescente → θ crescente
+    # arctan2(sen, cos) em vez de arccos(c): perto de c = 1 o arccos só resolve θ ≳ 1,5e-8,
+    # e ângulos que são 0 de verdade (subespaços que se intersectam) viravam rotações espúrias.
+    # sen θᵢ = ‖coluna i de D21‖ (Seção 3.8). θ crescente, a menos de ruído ~1e-15 perto de 0.
+    theta = np.arctan2(np.linalg.norm(D[k:, :k], axis=0), c)
     return CSDResult(U1, U2, V1, V2, U, V, D, theta, k)

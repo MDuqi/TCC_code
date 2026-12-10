@@ -19,6 +19,7 @@ TCC_code/
 │   ├── csd.py            # decomposição seno-cosseno: U, V, D, θ
 │   ├── rotation.py       # rotação completa W e parcial W(t)
 │   ├── morphing.py       # aplicação direta e quadros do morphing
+│   ├── bilateral.py      # modo imagem única: CSD de colunas e de linhas
 │   └── render.py         # grids, PNG e GIF
 ├── tests/                # testes (pytest)
 ├── scripts/run_morph.py  # morphing ponta a ponta (CLI)
@@ -51,7 +52,7 @@ Origem e alvo podem ser subpastas de `--data-root` (como `0` e `7`) ou caminhos 
 
 | Opção | Padrão | O que faz |
 |---|---|---|
-| `--data-root` | `data/MNIST/trainingSet` | pasta onde procurar origem e alvo |
+| `--data-root` | `data/MNIST/` | pasta onde procurar origem e alvo |
 | `--n-images` | `100` | imagens por conjunto (precisa ser ≤ nº de pixels) |
 | `--n-frames` | `60` | quadros do GIF |
 | `--pattern` | `*.jpg` | extensão das imagens |
@@ -61,6 +62,14 @@ Origem e alvo podem ser subpastas de `--data-root` (como `0` e `7`) ou caminhos 
 
 - `outputs/morph_0-7.gif`: a animação;
 - `outputs/morph_0-7_frames.png`: os quadros em t = 0; 0,25; 0,5; 0,75; 1, lado a lado.
+
+**5. Modo imagem única** (uma imagem → outra; cada imagem é uma matriz d×d):
+
+```bash
+python scripts/run_morph.py origem.png destino.png --mode single --rank 10 --max-size 128
+```
+
+Aqui origem e destino são **caminhos de arquivo** (ex.: `data/MNIST/0.jpg`); `--data-root` e `--pattern` não são usados. As duas imagens recebem um recorte central quadrado do tamanho da menor dimensão. `--max-size` reduz esse tamanho (o custo cresce com d³), e `--rank` escolhe o posto k ≤ d/2 (padrão automático). A saída vai para `outputs/morph_single_origem-destino.gif` (só a transição) e `outputs/morph_single_origem-destino_frames.png`. Detalhes na Seção 9 de `docs/CONTEXTO_PROJETO.md`.
 
 **Testes:**
 
@@ -91,6 +100,7 @@ save_gif(morph_sequence(setup, 60), shape, "outputs/meu_morph.gif")
 - [x] `morphing.py` — aplicação direta e morphing gradual
 - [x] `render.py` — grids, PNG e GIF
 - [x] `scripts/run_morph.py` — ponta a ponta
+- [x] `bilateral.py` + `--mode single` — modo imagem única
 - [ ] Futuro: centralização e PCA (k < m), correspondência ótima (húngaro), relógios por plano (`schedules.py`), métricas (`metrics.py`)
 
 ## Referências
