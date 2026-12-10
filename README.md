@@ -29,7 +29,9 @@ TCC_code/
 
 A especificação completa está em `docs/CONTEXTO_PROJETO.md`.
 
-## Instalação
+## Como rodar
+
+**1. Instalar** (uma vez, na raiz do projeto):
 
 ```bash
 python -m venv .venv
@@ -37,19 +39,48 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-## Testes
+**2. Dados:** uma pasta por conjunto, com imagens do mesmo tamanho. Para o MNIST em JPG, a raiz é a pasta que contém as subpastas `0/`, `1/`, …, `9/`.
 
-```bash
-pytest
-```
-
-## Uso
+**3. Rodar o morphing** (ex.: dígito 0 → dígito 7):
 
 ```bash
 python scripts/run_morph.py 0 7 --data-root "<caminho>/MNIST/trainingSet/trainingSet"
 ```
 
-Imprime os ângulos θ e as verificações, e salva `outputs/morph_0-7.gif` e `outputs/morph_0-7_frames.png`.
+Origem e alvo podem ser subpastas de `--data-root` (como `0` e `7`) ou caminhos completos de pastas.
+
+| Opção | Padrão | O que faz |
+|---|---|---|
+| `--data-root` | `data/MNIST/trainingSet` | pasta onde procurar origem e alvo |
+| `--n-images` | `100` | imagens por conjunto (precisa ser ≤ nº de pixels) |
+| `--n-frames` | `60` | quadros do GIF |
+| `--pattern` | `*.jpg` | extensão das imagens |
+| `--out` | `outputs` | pasta de saída |
+
+**4. Saída:** o script imprime os ângulos θ e quatro verificações (todas devem dar `[ok]`) e salva:
+
+- `outputs/morph_0-7.gif`: a animação;
+- `outputs/morph_0-7_frames.png`: os quadros em t = 0; 0,25; 0,5; 0,75; 1, lado a lado.
+
+**Testes:**
+
+```bash
+pytest
+```
+
+### Usar no Python
+
+```python
+from csdmorph.data import load_image_folder
+from csdmorph.morphing import prepare_morph, morph_frame, morph_sequence
+from csdmorph.render import save_gif
+
+X, shape = load_image_folder("<pasta_origem>")   # d×m, uma imagem por coluna
+Y, _ = load_image_folder("<pasta_alvo>")
+setup = prepare_morph(X, Y)                      # QR → complemento → CSD (feito uma vez)
+meio = morph_frame(0.5, setup)                   # quadro em t = 0,5 (d×m)
+save_gif(morph_sequence(setup, 60), shape, "outputs/meu_morph.gif")
+```
 
 ## Roteiro
 
