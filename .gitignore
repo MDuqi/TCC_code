@@ -26,3 +26,8 @@ docs/*
 .idea/
 .DS_Store
 Thumbs.db
+
+
+# Arquivo de variaveis de ambiente
+.env
+!.env.example
