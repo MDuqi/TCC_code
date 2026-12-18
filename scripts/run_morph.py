@@ -2,11 +2,13 @@
 
 Modos:
     dataset (padrão): origem e alvo são pastas de imagens; cada imagem é uma coluna de X e Y.
+        Com --format idx, origem e alvo são rótulos inteiros de um dataset IDX (MNIST/EMNIST).
     single: origem e alvo são dois arquivos de imagem; cada imagem é uma matriz d×d (CSD bilateral).
 
 Exemplos:
     python scripts/run_morph.py 0 7 --data-root "<...>/MNIST"
-    python scripts/run_morph.py pasta_origem pasta_alvo --n-images 50
+    python scripts/run_morph.py pasta_origem pasta_alvo --format png --n-images 50
+    python scripts/run_morph.py 0 7 --format idx --data-root "<...>/Datasets/MNIST"
     python scripts/run_morph.py origem.png destino.png --mode single --rank 10 --max-size 128
 """
 
@@ -17,7 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from csdmorph.bilateral import apply_bilateral, bilateral_frame, bilateral_sequence, prepare_bilateral
-from csdmorph.data import load_image_folder, load_image_pair
+from csdmorph.data import find_idx_files, load_idx_class, load_image_folder, load_image_pair, read_idx
 from csdmorph.morphing import apply_rotation, morph_frame, morph_sequence, prepare_morph
 from csdmorph.render import image_grid, save_gif, save_png
 from csdmorph.rotation import rotation_at
@@ -58,12 +60,19 @@ def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("source", help="dataset: pasta ou subpasta de --data-root (ex.: 0); single: arquivo de imagem")
-    p.add_argument("target", help="dataset: pasta ou subpasta de --data-root (ex.: 7); single: arquivo de imagem")
+    p.add_argument("source", help="dataset: pasta ou subpasta de --data-root (ex.: 0), ou rótulo com --format idx; single: arquivo")
+    p.add_argument("target", help="dataset: pasta ou subpasta de --data-root (ex.: 7), ou rótulo com --format idx; single: arquivo")
     p.add_argument("--mode", choices=["dataset", "single"], default="dataset")
     p.add_argument("--data-root", type=Path, default=Path("data/MNIST"))
-    p.add_argument("--pattern", default="*.jpg")
-    p.add_argument("--n-images", type=int, default=100)
+    p.add_argument("--format", choices=["jpg", "png", "idx"], default="jpg", help="dataset: tipo dos arquivos")
+    p.add_argument("--pattern", default=None, help="jpg/png: padrão de busca (padrão: *.jpg ou *.png, conforme --format)")
+    p.add_argument("--split", choices=["train", "t10k", "test"], default="train", help="idx: parte do dataset")
+    p.add_argument("--images-file", type=Path, default=None, help="idx: arquivo de imagens (padrão: busca em --data-root)")
+    p.add_argument("--labels-file", type=Path, default=None, help="idx: arquivo de rótulos (padrão: busca em --data-root)")
+    p.add_argument("--transpose", action=argparse.BooleanOptionalAction, default=True,
+                   help="idx: transpõe cada imagem (necessário no EMNIST; no MNIST original use --no-transpose)")
+    p.add_argument("--seed", type=int, default=None, help="idx: sorteia as imagens (padrão: as primeiras do arquivo)")
+    p.add_argument("--n-images", type=int, default=100, help="dataset: imagens por classe")
     p.add_argument("--n-frames", type=int, default=60)
     p.add_argument("--rank", type=int, default=None, help="single: posto k (padrão: min(d//2, postos))")
     p.add_argument("--max-size", type=int, default=None, help="single: redimensiona para N×N se d > N")
@@ -72,13 +81,51 @@ def main(argv=None) -> None:
     (run_single if args.mode == "single" else run_dataset)(args)
 
 
-def run_dataset(args) -> None:
+def load_folder_pair(args):
+    """jpg/png: devolve (X, Y, (h, w), nome da saída) a partir de duas pastas."""
+    pattern = args.pattern or f"*.{args.format}"
     src, tgt = (resolve_folder(a, args.data_root) for a in (args.source, args.target))
-    X, shape = load_image_folder(src, args.n_images, args.pattern)
-    Y, shape_y = load_image_folder(tgt, args.n_images, args.pattern)
+    X, shape = load_image_folder(src, args.n_images, pattern)
+    Y, shape_y = load_image_folder(tgt, args.n_images, pattern)
     if shape != shape_y:
         raise SystemExit(f"Imagens com tamanhos diferentes: {shape} vs {shape_y}")
     print(f"X: {X.shape} de {src}\nY: {Y.shape} de {tgt}")
+    return X, Y, shape, f"{src.name}-{tgt.name}"
+
+
+def load_idx_pair(args):
+    """idx: devolve (X, Y, (h, w), nome da saída) a partir de dois rótulos e salva o PNG de entrada."""
+    try:
+        src, tgt = int(args.source), int(args.target)
+    except ValueError:
+        raise SystemExit(f"Com --format idx, origem e alvo são rótulos inteiros; veio '{args.source}' e '{args.target}'")
+    if (args.images_file is None) != (args.labels_file is None):
+        raise SystemExit("Passe --images-file e --labels-file juntos, ou nenhum dos dois")
+
+    try:
+        files = (args.images_file, args.labels_file) if args.images_file else find_idx_files(args.data_root, args.split)
+        print(f"Imagens: {files[0]}\nRótulos: {files[1]}")
+        labels = read_idx(files[1])
+        (X, shape), (Y, _) = (
+            load_idx_class(*files, label, args.n_images, args.transpose, args.seed) for label in (src, tgt)
+        )
+    except (ValueError, OSError) as e:
+        raise SystemExit(str(e))
+    for label, M in ((src, X), (tgt, Y)):
+        print(f"Rótulo {label}: {np.count_nonzero(labels == label)} imagens, {M.shape[1]} selecionadas")
+    print(f"Transposição: {'sim' if args.transpose else 'não'}; (h, w) = {shape}")
+    if X.shape != Y.shape:
+        raise SystemExit(f"As classes precisam do mesmo nº de imagens; use --n-images {min(X.shape[1], Y.shape[1])}")
+
+    name = f"{files[0].stem}_{src}-{tgt}"
+    png = args.out / f"morph_{name}_entrada.png"
+    save_png(np.hstack([image_grid(M[:, :16], shape) for M in (X, Y)]), png)
+    print(f"Salvo: {png}  (primeiras imagens de origem | alvo)")
+    return X, Y, shape, name
+
+
+def run_dataset(args) -> None:
+    X, Y, shape, name = (load_idx_pair if args.format == "idx" else load_folder_pair)(args)
 
     s = prepare_morph(X, Y)
     print_theta("", s.theta, s.k)
@@ -89,7 +136,6 @@ def run_dataset(args) -> None:
         "quadro(1) = Y": rel_error(morph_frame(1.0, s), Y),
     })
 
-    name = f"{src.name}-{tgt.name}"
     gif = args.out / f"morph_{name}.gif"
     save_gif(morph_sequence(s, args.n_frames), shape, gif)
     png = args.out / f"morph_{name}_frames.png"

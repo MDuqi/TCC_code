@@ -3,6 +3,8 @@
 Junto com render.py, é o único módulo que sabe que os dados podem ser imagens.
 """
 
+import gzip
+import math
 import warnings
 from pathlib import Path
 
@@ -42,6 +44,72 @@ def load_image_folder(folder, max_images=100, pattern="*.jpg") -> tuple[np.ndarr
     if any(img.shape != shape for img in images):
         raise ValueError(f"Imagens com tamanhos diferentes em {folder}")
     return images_to_matrix(np.stack(images)), shape
+
+
+# --- Datasets IDX (formato do MNIST/EMNIST): um arquivo de imagens e um de rótulos ---
+
+
+def read_idx(path) -> np.ndarray:
+    """Lê um arquivo IDX de uint8, compactado (.gz) ou não, e devolve o array com o shape do cabeçalho.
+
+    Cabeçalho: 2 bytes zero, 1 byte de tipo (0x08 = uint8), 1 byte com o nº de dimensões e
+    um inteiro big-endian de 4 bytes por dimensão.
+    """
+    raw = Path(path).read_bytes()
+    if raw[:2] == b"\x1f\x8b":  # assinatura do gzip; um IDX puro sempre começa com 00 00
+        raw = gzip.decompress(raw)
+    if len(raw) < 4 or raw[:3] != b"\x00\x00\x08" or raw[3] == 0:
+        raise ValueError(f"Cabeçalho IDX inválido em {path}: esperado 00 00 08 <nº de dimensões>, veio {raw[:4].hex(' ')}")
+    start = 4 + 4 * raw[3]
+    if len(raw) < start:
+        raise ValueError(f"Cabeçalho IDX incompleto em {path}")
+    shape = tuple(int.from_bytes(raw[i : i + 4], "big") for i in range(4, start, 4))
+    if len(raw) - start != math.prod(shape):
+        raise ValueError(f"Tamanho errado em {path}: o cabeçalho {shape} pede {math.prod(shape)} bytes, há {len(raw) - start}")
+    return np.frombuffer(raw, dtype=np.uint8, offset=start).reshape(shape)
+
+
+def load_idx_class(
+    images_path, labels_path, label: int, max_images: int = 100, transpose: bool = True, seed: int | None = None
+) -> tuple[np.ndarray, tuple[int, int]]:
+    """Seleciona até max_images imagens com o rótulo dado e devolve (X d×m em [0, 1], (h, w)).
+
+    transpose=True desfaz a transposição do arquivo (caso do EMNIST); (h, w) já é a forma final.
+    seed=None pega as primeiras, na ordem do arquivo; seed=int sorteia sem reposição.
+    """
+    images, labels = read_idx(images_path), read_idx(labels_path)
+    if images.ndim != 3 or labels.ndim != 1:
+        raise ValueError(f"Esperado imagens (n, h, w) e rótulos (n,); veio {images.shape} e {labels.shape}")
+    if len(images) != len(labels):
+        raise ValueError(f"{len(images)} imagens, mas {len(labels)} rótulos")
+
+    index = np.flatnonzero(labels == label)
+    if index.size == 0:
+        raise ValueError(f"Nenhuma imagem com o rótulo {label}; rótulos no arquivo: {np.unique(labels).tolist()}")
+    if index.size < max_images:
+        warnings.warn(f"Rótulo {label}: só há {index.size} imagens (pedidas {max_images}).")
+    if seed is None:
+        index = index[:max_images]
+    else:
+        index = np.random.default_rng(seed).choice(index, min(max_images, index.size), replace=False)
+
+    selected = images[index]
+    if transpose:
+        selected = selected.transpose(0, 2, 1)
+    return images_to_matrix(selected) / 255.0, selected.shape[1:]
+
+
+def find_idx_files(data_root, split: str = "train") -> tuple[Path, Path]:
+    """Acha em data_root exatamente um arquivo de imagens e um de rótulos do split, com ou sem .gz."""
+
+    def find_one(pattern: str) -> Path:
+        files = sorted(f for f in Path(data_root).glob(pattern) if f.is_file())
+        if len(files) != 1:
+            found = ", ".join(f.name for f in files) or "nenhum"
+            raise ValueError(f"Esperado exatamente um arquivo '{pattern}' em {data_root}; encontrado: {found}")
+        return files[0]
+
+    return find_one(f"*{split}-images-idx3-ubyte*"), find_one(f"*{split}-labels-idx1-ubyte*")
 
 
 # --- Modo imagem única: duas imagens soltas, cada uma vira uma matriz d×d ---

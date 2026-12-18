@@ -14,7 +14,7 @@ Parte do TCC de Matheus Duque Crespo da Costa e Matheus Silva Hack (DCC/UFRJ).
 TCC_code/
 ├── pyproject.toml        # dependências e configuração do pacote
 ├── src/csdmorph/         # código do pacote
-│   ├── data.py           # dados → matriz d×m (uma amostra por coluna); leitura de imagens
+│   ├── data.py           # dados → matriz d×m (uma amostra por coluna); leitura de JPG/PNG e IDX
 │   ├── subspaces.py      # QR fino e complemento ortogonal
 │   ├── csd.py            # decomposição seno-cosseno: U, V, D, θ
 │   ├── rotation.py       # rotação completa W e parcial W(t)
@@ -40,7 +40,10 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-**2. Dados:** uma pasta por conjunto, com imagens do mesmo tamanho. Para o MNIST em JPG, a raiz é a pasta que contém as subpastas `0/`, `1/`, …, `9/`.
+**2. Dados**, em um destes formatos:
+
+- **pastas de JPG ou PNG:** uma pasta por conjunto, com imagens do mesmo tamanho. Para o MNIST em JPG, a raiz é a pasta que contém as subpastas `0/`, `1/`, …, `9/`;
+- **IDX** (MNIST/EMNIST, `.gz` ou descompactado): um arquivo de imagens e um de rótulos.
 
 **3. Rodar o morphing** (ex.: dígito 0 → dígito 7):
 
@@ -48,20 +51,43 @@ pip install -e ".[dev]"
 python scripts/run_morph.py 0 7 --data-root "<caminho>/MNIST/trainingSet/trainingSet"
 ```
 
-Origem e alvo podem ser subpastas de `--data-root` (como `0` e `7`) ou caminhos completos de pastas.
+Origem e alvo podem ser subpastas de `--data-root` (como `0` e `7`) ou caminhos completos de pastas. Para PNG, use `--format png`:
+
+```bash
+python scripts/run_morph.py pasta_a pasta_b --format png --n-images 50
+```
+
+Com `--format idx`, origem e alvo são **rótulos inteiros**:
+
+```bash
+# acha os arquivos *train-images-idx3-ubyte* e *train-labels-idx1-ubyte* dentro de --data-root
+python scripts/run_morph.py 0 7 --format idx --data-root "<caminho>/Datasets/MNIST"
+
+# ou indique os dois arquivos
+python scripts/run_morph.py 1 2 --format idx --images-file data/X/train-images-idx3-ubyte.gz --labels-file data/X/train-labels-idx1-ubyte.gz --no-transpose
+```
+
+**Transposição:** os arquivos do EMNIST (`emnist-*`) guardam as imagens transpostas, então o padrão é transpor cada uma na leitura. O MNIST original (`train-images-idx3-ubyte.gz`) já vem em pé: use `--no-transpose`. Na dúvida, confira o PNG `_entrada`.
 
 | Opção | Padrão | O que faz |
 |---|---|---|
 | `--data-root` | `data/MNIST/` | pasta onde procurar origem e alvo |
+| `--format` | `jpg` | tipo dos dados: `jpg`, `png` ou `idx` |
 | `--n-images` | `100` | imagens por conjunto (precisa ser ≤ nº de pixels) |
 | `--n-frames` | `60` | quadros do GIF |
-| `--pattern` | `*.jpg` | extensão das imagens |
+| `--pattern` | `*.jpg` ou `*.png`, conforme `--format` | padrão de busca nas pastas |
+| `--split` | `train` | só `idx`: `train`, `test` (EMNIST) ou `t10k` (MNIST original) |
+| `--images-file`, `--labels-file` | busca em `--data-root` | só `idx`: os dois arquivos, sempre juntos |
+| `--transpose` / `--no-transpose` | transpõe | só `idx`: orientação das imagens |
+| `--seed` | primeiras do arquivo | só `idx`: sorteia as imagens com essa semente |
 | `--out` | `outputs` | pasta de saída |
 
 **4. Saída:** o script imprime os ângulos θ e quatro verificações (todas devem dar `[ok]`) e salva:
 
 - `outputs/morph_0-7.gif`: a animação;
 - `outputs/morph_0-7_frames.png`: os quadros em t = 0; 0,25; 0,5; 0,75; 1, lado a lado.
+
+Com `--format idx`, o nome inclui o arquivo de imagens (ex.: `morph_emnist-mnist-train-images-idx3-ubyte_0-7.gif`), e sai também um `..._entrada.png` com as 16 primeiras imagens de origem e de alvo, para conferir a orientação.
 
 **5. Modo imagem única** (uma imagem → outra; cada imagem é uma matriz d×d):
 
@@ -93,7 +119,7 @@ save_gif(morph_sequence(setup, 60), shape, "outputs/meu_morph.gif")
 
 ## Roteiro
 
-- [x] `data.py` — dados em matriz d×m, leitura de imagens
+- [x] `data.py` — dados em matriz d×m, leitura de JPG/PNG e IDX
 - [x] `subspaces.py` — QR fino e complemento ortogonal determinístico
 - [x] `csd.py` — decomposição seno-cosseno
 - [x] `rotation.py` — rotação completa W e parcial W(t)
